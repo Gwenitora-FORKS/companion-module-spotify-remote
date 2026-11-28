@@ -6,7 +6,8 @@ export const MIN_POLL_INTERVAL = 1
 // Must stay well below setInterval's 2^31-1 ms limit, beyond which Node fires every 1 ms
 export const MAX_POLL_INTERVAL = 3600
 
-export interface DeviceConfig {
+// A type alias rather than an interface, so that it satisfies the JsonObject constraint of the module API
+export type DeviceConfig = {
 	clientId?: string
 	clientSecret?: string
 	redirectUri?: string

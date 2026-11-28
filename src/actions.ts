@@ -1,5 +1,4 @@
 import {
-	CompanionActionContext,
 	CompanionActionDefinitions,
 	CompanionActionDefinition,
 	CompanionInputFieldTextInput,
@@ -50,6 +49,11 @@ export enum ActionId {
 	MuteToggle = 'muteToggle',
 }
 
+// Fields referenced here must set disableAutoExpression
+const FADE_IN_VISIBLE = '$(options:fadeIn) == true'
+const FADE_OUT_VISIBLE = '$(options:fadeOut) == true'
+const FADE_IN_OR_OUT_VISIBLE = `${FADE_IN_VISIBLE} || ${FADE_OUT_VISIBLE}`
+
 export type DoAction = (instance: SpotifyInstanceBase, deviceId: string | null) => Promise<void>
 
 // Number fields can't take variables in module API 1.x, so volumes are text inputs parsed at runtime
@@ -57,7 +61,7 @@ function volumeInput(
 	id: string,
 	label: string,
 	defaultValue: number,
-	isVisible?: CompanionInputFieldTextInput['isVisible'],
+	isVisibleExpression?: CompanionInputFieldTextInput['isVisibleExpression'],
 ): CompanionInputFieldTextInput {
 	return {
 		type: 'textinput',
@@ -66,12 +70,14 @@ function volumeInput(
 		default: String(defaultValue),
 		tooltip: 'A number from 0 to 100, or a variable such as $(custom:volume)',
 		useVariables: true,
-		isVisible,
+		isVisibleExpression,
 	}
 }
 
-async function parseVolume(context: CompanionActionContext, value: CompanionOptionValues[string]): Promise<number> {
-	const text = (await context.parseVariablesInString(String(value ?? ''))).trim()
+// Variables in the text have already been parsed by Companion before the callback is run
+function parseVolume(value: CompanionOptionValues[string]): number {
+	// eslint-disable-next-line @typescript-eslint/no-base-to-string
+	const text = String(value ?? '').trim()
 	return text === '' ? NaN : Number(text)
 }
 
@@ -101,15 +107,17 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					label: 'Fade Out Volume on Pause',
 					id: 'fadeOut',
 					default: false,
+					disableAutoExpression: true,
 				},
 				{
 					type: 'checkbox',
 					label: 'Fade In Volume on Play',
 					id: 'fadeIn',
 					default: false,
+					disableAutoExpression: true,
 				},
-				volumeInput('startVolume', 'Start Volume for Fade In', 0, (options) => options.fadeIn === true),
-				volumeInput('targetVolume', 'Target Volume for Fade In', 85, (options) => options.fadeIn === true),
+				volumeInput('startVolume', 'Start Volume for Fade In', 0, FADE_IN_VISIBLE),
+				volumeInput('targetVolume', 'Target Volume for Fade In', 85, FADE_IN_VISIBLE),
 				{
 					type: 'number',
 					label: 'Fade Duration (milliseconds)',
@@ -118,10 +126,11 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					min: 500,
 					max: 300000,
 					step: 500,
-					isVisible: (options) => options.fadeIn === true || options.fadeOut === true,
+					allowInvalidValues: true,
+					isVisibleExpression: FADE_IN_OR_OUT_VISIBLE,
 				},
 			],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				await executeActionIfHasDeviceId('play/pause', async (instance, deviceId) => {
 					ChangePlayState(
 						instance,
@@ -129,8 +138,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 						'toggle',
 						action.options.fadeOut as boolean,
 						action.options.fadeIn as boolean,
-						await parseVolume(context, action.options.startVolume),
-						await parseVolume(context, action.options.targetVolume),
+						parseVolume(action.options.startVolume),
+						parseVolume(action.options.targetVolume),
 						Number(action.options.fadeDurationMs),
 					).catch((err) => instance.log('warn', `Play Toggle failed: ${formatApiError(err)}`))
 				})
@@ -144,9 +153,10 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					label: 'Fade In Volume',
 					id: 'fadeIn',
 					default: false,
+					disableAutoExpression: true,
 				},
-				volumeInput('startVolume', 'Start Volume', 0, (options) => options.fadeIn === true),
-				volumeInput('targetVolume', 'Target Volume', 85, (options) => options.fadeIn === true),
+				volumeInput('startVolume', 'Start Volume', 0, FADE_IN_VISIBLE),
+				volumeInput('targetVolume', 'Target Volume', 85, FADE_IN_VISIBLE),
 				{
 					type: 'number',
 					label: 'Fade Duration (milliseconds)',
@@ -155,10 +165,11 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					min: 500,
 					max: 300000,
 					step: 500,
-					isVisible: (options) => options.fadeIn === true,
+					allowInvalidValues: true,
+					isVisibleExpression: FADE_IN_VISIBLE,
 				},
 			],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				await executeActionIfHasDeviceId('play', async (instance, deviceId) => {
 					ChangePlayState(
 						instance,
@@ -166,8 +177,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 						'play',
 						false,
 						action.options.fadeIn as boolean,
-						await parseVolume(context, action.options.startVolume),
-						await parseVolume(context, action.options.targetVolume),
+						parseVolume(action.options.startVolume),
+						parseVolume(action.options.targetVolume),
 						Number(action.options.fadeDurationMs),
 					).catch((err) => instance.log('warn', `Play failed: ${formatApiError(err)}`))
 				})
@@ -190,7 +201,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 				},
 				{
 					tooltip: 'Provide the ID for the item',
-					required: true,
+					minLength: 1,
+					allowInvalidValues: true,
 					type: 'textinput',
 					label: 'Item ID',
 					id: 'context_uri',
@@ -212,9 +224,10 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					label: 'Fade In Volume',
 					id: 'fadeIn',
 					default: false,
+					disableAutoExpression: true,
 				},
-				volumeInput('startVolume', 'Start Volume', 0, (options) => options.fadeIn === true),
-				volumeInput('targetVolume', 'Target Volume', 85, (options) => options.fadeIn === true),
+				volumeInput('startVolume', 'Start Volume', 0, FADE_IN_VISIBLE),
+				volumeInput('targetVolume', 'Target Volume', 85, FADE_IN_VISIBLE),
 				{
 					type: 'number',
 					label: 'Fade Duration (milliseconds)',
@@ -223,18 +236,21 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					min: 500,
 					max: 300000,
 					step: 500,
-					isVisible: (options) => options.fadeIn === true,
+					allowInvalidValues: true,
+					isVisibleExpression: FADE_IN_VISIBLE,
 				},
 			],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				if (action.options.type && action.options.context_uri && typeof action.options.behavior === 'string') {
 					const behavior = action.options.behavior as any // TODO - type
 
 					await executeActionIfHasDeviceId('start album/artist/playlist', async (instance, deviceId) => {
-						const context_uri_portion = await context.parseVariablesInString(String(action.options.context_uri))
+						// eslint-disable-next-line @typescript-eslint/no-base-to-string
+						const context_uri_portion = String(action.options.context_uri)
 						const context_uri = context_uri_portion.startsWith('spotify:')
 							? context_uri_portion
-							: `spotify:${action.options.type}:${context_uri_portion}`
+							: // eslint-disable-next-line @typescript-eslint/no-base-to-string
+								`spotify:${action.options.type}:${context_uri_portion}`
 
 						PlaySpecificList(
 							instance,
@@ -242,8 +258,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 							context_uri,
 							behavior,
 							action.options.fadeIn as boolean,
-							await parseVolume(context, action.options.startVolume),
-							await parseVolume(context, action.options.targetVolume),
+							parseVolume(action.options.startVolume),
+							parseVolume(action.options.targetVolume),
 							Number(action.options.fadeDurationMs),
 						).catch((err) => instance.log('warn', `PlaySpecificList failed: ${formatApiError(err)}`))
 					})
@@ -256,7 +272,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 				{
 					id: 'tracks',
 					type: 'textinput',
-					required: true,
+					minLength: 1,
+					allowInvalidValues: true,
 					label: 'Input Specific Track IDs',
 					tooltip: 'IDs should be comma separated (ie. 4ByEFOBuLXpCqvO1kw8Wdm,7BaEFOBuLXpDqvO1kw8Wem)',
 				},
@@ -265,18 +282,19 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					type: 'number',
 					label: 'Start Position of First Track in Milliseconds',
 					default: 0,
-					required: false,
 					min: 0,
 					max: 1000000,
+					allowInvalidValues: true,
 				},
 				{
 					type: 'checkbox',
 					label: 'Fade In Volume',
 					id: 'fadeIn',
 					default: false,
+					disableAutoExpression: true,
 				},
-				volumeInput('startVolume', 'Start Volume', 0, (options) => options.fadeIn === true),
-				volumeInput('targetVolume', 'Target Volume', 85, (options) => options.fadeIn === true),
+				volumeInput('startVolume', 'Start Volume', 0, FADE_IN_VISIBLE),
+				volumeInput('targetVolume', 'Target Volume', 85, FADE_IN_VISIBLE),
 				{
 					type: 'number',
 					label: 'Fade Duration (milliseconds)',
@@ -285,10 +303,11 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					min: 500,
 					max: 300000,
 					step: 500,
-					isVisible: (options) => options.fadeIn === true,
+					allowInvalidValues: true,
+					isVisibleExpression: FADE_IN_VISIBLE,
 				},
 			],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				if (typeof action.options.tracks === 'string') {
 					const tracks = action.options.tracks.split(',').map((track) => {
 						const value = track.trim()
@@ -302,8 +321,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 							tracks,
 							Number(action.options.positionMs) || 0,
 							action.options.fadeIn as boolean,
-							await parseVolume(context, action.options.startVolume),
-							await parseVolume(context, action.options.targetVolume),
+							parseVolume(action.options.startVolume),
+							parseVolume(action.options.targetVolume),
 							Number(action.options.fadeDurationMs),
 						).catch((err) => instance.log('warn', `PlaySpecificTracks failed: ${formatApiError(err)}`))
 					})
@@ -318,6 +337,7 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					label: 'Fade Out Volume',
 					id: 'fadeOut',
 					default: false,
+					disableAutoExpression: true,
 				},
 				{
 					type: 'number',
@@ -327,7 +347,8 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					min: 500,
 					max: 300000,
 					step: 500,
-					isVisible: (options) => options.fadeOut === true,
+					allowInvalidValues: true,
+					isVisibleExpression: FADE_OUT_VISIBLE,
 				},
 			],
 			callback: async (action) => {
@@ -348,27 +369,27 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 		[ActionId.VolumeUp]: {
 			name: 'Volume Up',
 			options: [volumeInput('volumeUpAmount', 'Volume', 5)],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				await executeActionIfHasDeviceId('volume up', async (instance, deviceId) => {
-					await ChangeVolume(instance, deviceId, false, await parseVolume(context, action.options.volumeUpAmount))
+					await ChangeVolume(instance, deviceId, false, parseVolume(action.options.volumeUpAmount))
 				})
 			},
 		},
 		[ActionId.VolumeDown]: {
 			name: 'Volume Down',
 			options: [volumeInput('volumeDownAmount', 'Volume', 5)],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				await executeActionIfHasDeviceId('volume down', async (instance, deviceId) => {
-					await ChangeVolume(instance, deviceId, false, -(await parseVolume(context, action.options.volumeDownAmount)))
+					await ChangeVolume(instance, deviceId, false, -parseVolume(action.options.volumeDownAmount))
 				})
 			},
 		},
 		[ActionId.VolumeSpecific]: {
 			name: 'Set Volume to Specific Value',
 			options: [volumeInput('value', 'Volume', 50)],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				await executeActionIfHasDeviceId('volume', async (instance, deviceId) => {
-					await ChangeVolume(instance, deviceId, true, await parseVolume(context, action.options.value))
+					await ChangeVolume(instance, deviceId, true, parseVolume(action.options.value))
 				})
 			},
 		},
@@ -384,14 +405,15 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 					min: 500,
 					max: 300000,
 					step: 500,
+					allowInvalidValues: true,
 				},
 			],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				await executeActionIfHasDeviceId('fade volume', async (instance, deviceId) => {
 					FadeVolume(
 						instance,
 						deviceId,
-						await parseVolume(context, action.options.targetVolume),
+						parseVolume(action.options.targetVolume),
 						Number(action.options.fadeDurationMs),
 					).catch((err) => instance.log('warn', `FadeVolume failed: ${formatApiError(err)}`))
 				})
@@ -524,7 +546,7 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 						instance.saveConfig(instance.config)
 
 						// Invalidate all feedbacks, some of them have probably changed
-						instance.checkFeedbacks()
+						instance.checkAllFeedbacks()
 					} else {
 						instance.log('warn', 'No active device found')
 					}
@@ -543,7 +565,7 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 						instance.saveConfig(instance.config)
 
 						// Invalidate all feedbacks, some of them have probably changed
-						instance.checkFeedbacks()
+						instance.checkAllFeedbacks()
 
 						await TransferPlayback(instance, targetId)
 					}
@@ -555,16 +577,17 @@ export function GetActionsList(executeAction: (fcn: DoAction) => Promise<void>):
 			options: [
 				{
 					tooltip: 'Provide the ID for the track',
-					required: true,
+					minLength: 1,
+					allowInvalidValues: true,
 					type: 'textinput',
 					label: 'Track ID',
 					id: 'context_uri',
 					useVariables: true,
 				},
 			],
-			callback: async (action, context) => {
+			callback: async (action) => {
 				if (typeof action.options.context_uri === 'string') {
-					const context_uri_portion = await context.parseVariablesInString(String(action.options.context_uri))
+					const context_uri_portion = String(action.options.context_uri)
 					const context_uri = context_uri_portion.startsWith('spotify:track')
 						? context_uri_portion
 						: `spotify:track:${context_uri_portion}`

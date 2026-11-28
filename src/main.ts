@@ -1,10 +1,9 @@
 /// <reference types="spotify-api" />
 
 import {
-	CompanionVariableDefinition,
+	CompanionVariableDefinitions,
 	InstanceBase,
 	InstanceStatus,
-	runEntrypoint,
 	SomeCompanionConfigField,
 } from '@companion-module/base'
 import PQueue from 'p-queue'
@@ -12,7 +11,7 @@ import { GetConfigFields, DeviceConfig, DEFAULT_CONFIG, ensureRequiredConfigIsDe
 import { FeedbackId, GetFeedbacksList } from './feedback.js'
 import { DoAction, GetActionsList } from './actions.js'
 import { SpotifyPlaybackState, SpotifyState } from './state.js'
-import { SpotifyInstanceBase } from './types.js'
+import { SpotifyInstanceBase, SpotifyTypes } from './types.js'
 import { UpgradeScripts } from './upgrades.js'
 import { authorizationCodeGrant, GenerateAuthorizeUrl, refreshAccessToken } from './api/auth.js'
 import { getMyCurrentPlaybackState } from './api/playback.js'
@@ -31,7 +30,7 @@ const AUTH_SCOPES = [
 	'user-read-playback-position',
 ]
 
-class SpotifyInstance extends InstanceBase<DeviceConfig> implements SpotifyInstanceBase {
+export default class SpotifyInstance extends InstanceBase<SpotifyTypes> implements SpotifyInstanceBase {
 	public config: DeviceConfig
 
 	private accessToken: string | null = null
@@ -53,6 +52,7 @@ class SpotifyInstance extends InstanceBase<DeviceConfig> implements SpotifyInsta
 
 	premuteVolume: number = 50
 
+	// eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 	public async checkIfApiErrorShouldRetry(err: any): Promise<boolean> {
 		// Error Code 401 represents out of date token
 		if ('statusCode' in err && err.statusCode == '401') {
@@ -303,31 +303,30 @@ class SpotifyInstance extends InstanceBase<DeviceConfig> implements SpotifyInsta
 		this.setFeedbackDefinitions(feedbacks)
 	}
 	private initVariables() {
-		const variables: CompanionVariableDefinition[] = [
-			{ variableId: 'songName', name: 'Current Song Name' },
-			{ variableId: 'albumName', name: 'Current Album Name' },
-			{ variableId: 'artistName', name: 'Current Artist Name' },
-			{ variableId: 'isPlaying', name: 'Is Playback Active' },
-			{ variableId: 'isPlayingIcon', name: 'Playback Icon' },
-			{ variableId: 'isShuffle', name: 'Is Shuffle Enabled' },
-			{ variableId: 'repeat', name: 'Is Repeat Enabled' },
-			{ variableId: 'currentContext', name: 'Current Context ID' },
-			{ variableId: 'songPercentage', name: 'Percentage of the current song completed' },
-			{ variableId: 'songProgressSeconds', name: 'Progress of the current song in seconds' },
-			{ variableId: 'songDurationSeconds', name: 'Duration of the current song in seconds' },
-			{ variableId: 'songTimeRemaining', name: 'Time remaining in song (pretty formatted HH:MM:SS)' },
-			{ variableId: 'songTimeRemainingHours', name: 'Hours remaining in song (zero padded)' },
-			{ variableId: 'songTimeRemainingMinutes', name: 'Minutes remaining in song (zero padded)' },
-			{ variableId: 'songTimeRemainingSeconds', name: 'Seconds remaining in song (zero padded)' },
-			{ variableId: 'volume', name: 'Current Volume' },
-			{
-				variableId: 'currentAlbumArt',
+		const variables: CompanionVariableDefinitions = {
+			songName: { name: 'Current Song Name' },
+			albumName: { name: 'Current Album Name' },
+			artistName: { name: 'Current Artist Name' },
+			isPlaying: { name: 'Is Playback Active' },
+			isPlayingIcon: { name: 'Playback Icon' },
+			isShuffle: { name: 'Is Shuffle Enabled' },
+			repeat: { name: 'Is Repeat Enabled' },
+			currentContext: { name: 'Current Context ID' },
+			songPercentage: { name: 'Percentage of the current song completed' },
+			songProgressSeconds: { name: 'Progress of the current song in seconds' },
+			songDurationSeconds: { name: 'Duration of the current song in seconds' },
+			songTimeRemaining: { name: 'Time remaining in song (pretty formatted HH:MM:SS)' },
+			songTimeRemainingHours: { name: 'Hours remaining in song (zero padded)' },
+			songTimeRemainingMinutes: { name: 'Minutes remaining in song (zero padded)' },
+			songTimeRemainingSeconds: { name: 'Seconds remaining in song (zero padded)' },
+			volume: { name: 'Current Volume' },
+			currentAlbumArt: {
 				name: 'Currently playing album artwork. Use the generic http module to display this on a button',
 			},
-			{ variableId: 'deviceName', name: 'Current device name' },
-			{ variableId: 'deviceId', name: 'Current device id' },
-			{ variableId: 'premuteVolume', name: 'Volume before mute' },
-		]
+			deviceName: { name: 'Current device name' },
+			deviceId: { name: 'Current device id' },
+			premuteVolume: { name: 'Volume before mute' },
+		}
 
 		this.setVariableDefinitions(variables)
 	}
@@ -522,9 +521,11 @@ class SpotifyInstance extends InstanceBase<DeviceConfig> implements SpotifyInsta
 		}
 
 		// Inform companion of the state changes
-		if (invalidatedFeedbacks.length > 0) this.checkFeedbacks(...invalidatedFeedbacks)
+		if (invalidatedFeedbacks.length > 0) {
+			this.checkFeedbacks(...(invalidatedFeedbacks as [FeedbackId, ...FeedbackId[]]))
+		}
 		if (Object.keys(variableUpdates).length > 0) this.setVariableValues(variableUpdates)
 	}
 }
 
-runEntrypoint(SpotifyInstance, UpgradeScripts)
+export { UpgradeScripts }
