@@ -1,8 +1,13 @@
-import { InstanceBase } from '@companion-module/base'
+import { InstanceBase, InstanceTypes } from '@companion-module/base'
 import { DeviceConfig } from './config.js'
 import { RequestOptionsBase } from './api/util.js'
 
-export interface SpotifyInstanceBase extends InstanceBase<DeviceConfig> {
+export interface SpotifyTypes extends InstanceTypes {
+	config: DeviceConfig
+	secrets: undefined
+}
+
+export interface SpotifyInstanceBase extends InstanceBase<SpotifyTypes> {
 	config: DeviceConfig
 
 	/**

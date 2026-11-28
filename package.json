@@ -33,7 +33,7 @@
 		"yarn": "^4"
 	},
 	"dependencies": {
-		"@companion-module/base": "~1.14.1",
+		"@companion-module/base": "~2.2.2",
 		"got": "^16.0.0",
 		"p-queue": "^9.3.3",
 		"set-interval-async": "^3.0.3",

@@ -19,23 +19,23 @@ const AddFadeInOptionsUpgradeScript: CompanionStaticUpgradeScript<DeviceConfig> 
 
 		let changed = false
 		if (!('fadeOut' in action.options)) {
-			action.options['fadeOut'] = false
+			action.options['fadeOut'] = { isExpression: false, value: false }
 			changed = true
 		}
 		if (!('fadeIn' in action.options)) {
-			action.options['fadeIn'] = false
+			action.options['fadeIn'] = { isExpression: false, value: false }
 			changed = true
 		}
 		if (!('startVolume' in action.options)) {
-			action.options['startVolume'] = 0
+			action.options['startVolume'] = { isExpression: false, value: 0 }
 			changed = true
 		}
 		if (!('targetVolume' in action.options)) {
-			action.options['targetVolume'] = 85
+			action.options['targetVolume'] = { isExpression: false, value: 85 }
 			changed = true
 		}
 		if (!('fadeDurationMs' in action.options)) {
-			action.options['fadeDurationMs'] = 5000
+			action.options['fadeDurationMs'] = { isExpression: false, value: 5000 }
 			changed = true
 		}
 
@@ -62,9 +62,9 @@ const VolumeOptionsToTextUpgradeScript: CompanionStaticUpgradeScript<DeviceConfi
 	for (const action of props.actions) {
 		let changed = false
 		for (const optionId of VOLUME_OPTION_IDS[action.actionId] ?? []) {
-			const value = action.options[optionId]
-			if (typeof value === 'number') {
-				action.options[optionId] = String(value)
+			const option = action.options[optionId]
+			if (option && !option.isExpression && typeof option.value === 'number') {
+				action.options[optionId] = { isExpression: false, value: String(option.value) }
 				changed = true
 			}
 		}
